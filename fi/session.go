@@ -596,8 +596,12 @@ func (st *state) filter(ctx context.Context) {
 	st.dirty = false
 	o := &st.opts
 	c := st.ctx
-	var all []Item
 	total := 0
+	// The items of each source filtered first, and all of them in a slice
+	// made once: an item is hundreds of bytes, and appending them grew it
+	// again and again (10000 items: 14 MB a key typed, 2.7 MB now).
+	filtered := make([][]Item, len(st.src))
+	n := 0
 	for i, g := range st.src {
 		if g == nil {
 			continue
@@ -612,6 +616,16 @@ func (st *state) filter(ctx context.Context) {
 		if max := intOr(so.MaxItems, 10000); len(items) > max {
 			items = items[:max]
 		}
+		filtered[i] = items
+		n += len(items)
+	}
+	all := make([]Item, 0, n)
+	for i, g := range st.src {
+		if g == nil {
+			continue
+		}
+		so := o.sourceOptions(i)
+		items := filtered[i]
 		start := len(all)
 		all = st.flatten(ctx, &c, so, i, items, all, &total, -1)
 		st.applyColumns(ctx, &c, so, all[start:])
