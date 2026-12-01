@@ -204,7 +204,7 @@ func words(items []Item) string {
 }
 
 // waitView waits for a view that satisfies ok, and returns it.
-func waitView(t *testing.T, u *testUI, ok func(*View) bool) *View {
+func waitView(t testing.TB, u *testUI, ok func(*View) bool) *View {
 	t.Helper()
 	timeout := time.After(5 * time.Second)
 	for {
@@ -229,7 +229,7 @@ type fixture struct {
 	kind *wordKind
 }
 
-func newFixture(t *testing.T, sources ...Source) *fixture {
+func newFixture(t testing.TB, sources ...Source) *fixture {
 	t.Helper()
 	f := &fixture{h: &fakeHost{}, ui: newTestUI(), kind: &wordKind{}}
 	b := New().AddUI(f.ui).AddKind(f.kind).AddFilter(substring{}).AddFilter(upper{})
@@ -256,7 +256,7 @@ func newFixture(t *testing.T, sources ...Source) *fixture {
 	return f
 }
 
-func (f *fixture) call(t *testing.T, method string, params ...any) any {
+func (f *fixture) call(t testing.TB, method string, params ...any) any {
 	t.Helper()
 	if params == nil {
 		params = []any{}
