@@ -1,0 +1,300 @@
+package fi
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// treeKey is a tree item: its source and its TreePath.
+type treeKey struct {
+	src  int
+	path string
+}
+
+// treeNode is the gathering of the children of a tree item.
+type treeNode struct {
+	// parent is the item expanded.
+	parent Item
+	// stale: items are those of the gathering before, shown until new
+	// ones come.
+	stale  bool
+	at     time.Time
+	gen    int
+	cancel context.CancelFunc
+	done   bool
+	items  []Item
+	// depth is how many levels under it are expanded with it (negative:
+	// all), inTree: the cursor goes to its first child.
+	depth  int
+	inTree bool
+}
+
+func keyOf(it Item) treeKey { return treeKey{it.sourceIndex, it.TreePath} }
+
+// isExpanded: the tree item shows its children (asked for, or IsExpanded).
+func (st *state) isExpanded(it Item) bool {
+	if !it.IsTree || it.TreePath == "" {
+		return false
+	}
+	if e, ok := st.expanded[keyOf(it)]; ok {
+		return e
+	}
+	return it.IsExpanded
+}
+
+// autoExpand gathers the children of the tree items that came and are
+// expanded (asked for before a regather, IsExpanded, or depth levels under
+// one expanded: negative for all, but the hidden ones).
+func (st *state) autoExpand(items []Item, depth int) {
+	for _, it := range items {
+		if !it.IsTree || it.TreePath == "" {
+			continue
+		}
+		k := keyOf(it)
+		e, asked := st.expanded[k]
+		switch {
+		case asked && !e:
+			continue
+		case asked || it.IsExpanded:
+		case depth != 0 && !strings.HasPrefix(filepath.Base(it.TreePath), "."):
+			st.expanded[k] = true
+		default:
+			continue
+		}
+		if st.nodes[k] == nil {
+			st.gatherChildren(it, deeper(depth), false)
+		}
+	}
+}
+
+// deeper is the depth of the trees one level down.
+func deeper(depth int) int {
+	switch {
+	case depth > 0:
+		return depth - 1
+	case depth < 0:
+		return -1
+	}
+	return 0
+}
+
+// expandItem expands a tree item: its children are gathered (again, if
+// they were).
+func (st *state) expandItem(it Item, opts ExpandOptions) {
+	if !it.IsTree || it.TreePath == "" {
+		return
+	}
+	k := keyOf(it)
+	st.expanded[k] = true
+	if st.grouped == nil {
+		st.grouped = map[treeKey]bool{}
+	}
+	// Grouped or not, as this expand says, down the tree.
+	for g := range st.grouped {
+		if g.src == k.src && isUnder(g.path, k.path) {
+			delete(st.grouped, g)
+		}
+	}
+	st.grouped[k] = opts.Grouped
+	st.dropNodes(func(x treeKey) bool { return x == k })
+	st.gatherChildren(it, opts.MaxLevel, opts.InTree)
+	st.dirty = true
+}
+
+// collapseItem collapses a tree item, or its parent when it is not
+// expanded; the cursor goes to it. The trees under it stay expanded for
+// the next time.
+func (st *state) collapseItem(it Item) {
+	if !st.isExpanded(it) {
+		parent, ok := st.parentOf(it)
+		if !ok {
+			return
+		}
+		it = parent
+	}
+	k := keyOf(it)
+	if it.groupedPath != "" {
+		// Shown in the line of the trees above it: they are collapsed.
+		k = it.groupedFrom
+	}
+	st.expanded[k] = false
+	st.dropNodes(func(x treeKey) bool { return x == k || x.src == k.src && isUnder(x.path, k.path) })
+	st.cursor = it.id
+	st.dirty = true
+	st.redrawNow()
+}
+
+// parentOf is the tree item shown whose child it is.
+func (st *state) parentOf(it Item) (Item, bool) {
+	if it.TreePath == "" || it.level == 0 {
+		return Item{}, false
+	}
+	dir := parentPath(it.TreePath)
+	for _, p := range st.items {
+		if p.sourceIndex == it.sourceIndex && p.IsTree && p.expanded &&
+			strings.TrimRight(p.TreePath, `/\`) == dir {
+			return p, true
+		}
+	}
+	return Item{}, false
+}
+
+// parentPath is the directory of path, with its separators ("/" or "\"),
+// as TreePath has them (filepath.Dir would make them those of the system).
+func parentPath(path string) string {
+	path = strings.TrimRight(path, `/\`)
+	i := strings.LastIndexAny(path, `/\`)
+	switch {
+	case i < 0:
+		return ""
+	case i == 0:
+		return path[:1]
+	}
+	return path[:i]
+}
+
+func isUnder(path, dir string) bool {
+	dir = strings.TrimRight(dir, `/\`)
+	return len(path) > len(dir)+1 && strings.HasPrefix(path, dir) && strings.ContainsRune(`/\`, rune(path[len(dir)]))
+}
+
+// dropNodes stops and forgets the gatherings of children of these items.
+func (st *state) dropNodes(match func(treeKey) bool) {
+	for k, n := range st.nodes {
+		if match(k) {
+			if n.cancel != nil {
+				n.cancel()
+			}
+			delete(st.nodes, k)
+		}
+	}
+}
+
+// gatherChildren gathers the children of the tree item parent in a
+// goroutine: its source with the path TreePath.
+func (st *state) gatherChildren(parent Item, depth int, inTree bool) {
+	if st.nodes == nil {
+		st.nodes = map[treeKey]*treeNode{}
+	}
+	k := keyOf(parent)
+	st.gatherGen++
+	ctx, cancel := context.WithCancel(st.s.base)
+	n := &treeNode{parent: parent, gen: st.gatherGen, cancel: cancel, depth: depth, inTree: inTree, at: time.Now()}
+	st.nodes[k] = n
+	i := parent.sourceIndex
+	if i >= len(st.opts.Sources) {
+		return
+	}
+	a := st.gatherArgs(i)
+	a.SourceOptions.Path = parent.TreePath
+	p := parent
+	a.Parent = &p
+	gen := n.gen
+	level := parent.level + 1
+	spec := st.opts.Sources[i]
+	src := st.e.b.sources[spec.Name]
+	key := a.SourceOptions.MatcherKey
+	current := func(st *state) *treeNode {
+		if n := st.nodes[k]; n != nil && n.gen == gen {
+			return n
+		}
+		return nil
+	}
+	go func() {
+		err := func() (err error) {
+			defer func() {
+				if p := recover(); p != nil {
+					err = fmt.Errorf("panic: %v", p)
+				}
+			}()
+			return src.Gather(ctx, st.raw, a, func(items []Item) error {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+				if len(items) == 0 {
+					return nil
+				}
+				out := make([]Item, len(items))
+				first := st.e.newIDs(len(items))
+				for j, it := range items {
+					it.id = first + uint64(j)
+					it.sourceIndex = i
+					it.sourceName = spec.Name
+					it.level = level
+					if it.Kind == "" {
+						it.Kind = src.Kind()
+					}
+					it.matcherKey = it.Word
+					if key == "display" && it.Display != "" {
+						it.matcherKey = it.Display
+					}
+					out[j] = it
+				}
+				st.s.do(func(st *state) {
+					if n := current(st); n != nil {
+						if n.stale {
+							n.items, n.stale = nil, false
+						}
+						n.items = append(n.items, out...)
+						st.dirty = true
+						st.scheduleRedraw()
+					}
+				})
+				return nil
+			})
+		}()
+		st.s.do(func(st *state) {
+			n := current(st)
+			if n == nil {
+				return
+			}
+			n.done = true
+			if n.stale {
+				n.items, n.stale = nil, false
+			}
+			if err != nil && !errors.Is(err, context.Canceled) {
+				st.report(fmt.Errorf("source %s: %w", spec.Name, err))
+			}
+			st.autoExpand(n.items, n.depth)
+			if st.grouped[k] && len(n.items) == 1 && n.items[0].IsTree && n.items[0].TreePath != "" {
+				// Its only item: shown in its line, expanded too.
+				ck := keyOf(n.items[0])
+				if e, asked := st.expanded[ck]; !asked || e {
+					st.expanded[ck] = true
+					st.grouped[ck] = true
+					if st.nodes[ck] == nil {
+						st.gatherChildren(n.items[0], deeper(n.depth), false)
+					}
+				}
+			}
+			if n.inTree && len(n.items) > 0 {
+				// The first child shown (sorted, filtered).
+				st.filter(st.s.base)
+				for j, it := range st.items {
+					if it.id == parent.id && j+1 < len(st.items) && st.items[j+1].level > it.level {
+						st.cursor = st.items[j+1].id
+					}
+				}
+			}
+			st.dirty = true
+			st.redrawNow()
+		})
+	}()
+}
+
+// regatherNode gathers the items of a tree again, those it has shown until
+// new ones come.
+func (st *state) regatherNode(old *treeNode) {
+	items := old.items
+	if old.cancel != nil {
+		old.cancel()
+	}
+	st.gatherChildren(old.parent, old.depth, false)
+	if n := st.nodes[keyOf(old.parent)]; n != nil {
+		n.items, n.stale = items, true
+	}
+}
