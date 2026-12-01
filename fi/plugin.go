@@ -46,7 +46,7 @@ const ScriptVersion = 3
 
 func (e *engine) ScriptVersion() int { return ScriptVersion }
 
-// handlerNames are the methods of the plugin (brokenPlugin fails them).
+// handlerNames are the methods of the plugin (sdk.Broken fails them).
 var handlerNames = []string{
 	"start", "redraw", "uiAction", "itemAction", "itemActionNames",
 	"getItem", "getItems", "getContext", "getCurrent", "event", "quit", "pop", "sessions",

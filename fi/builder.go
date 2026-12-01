@@ -1,7 +1,6 @@
 package fi
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -286,28 +285,9 @@ func (b *Builder) MainPlugin() sdk.Plugin {
 	p, err := b.Plugin()
 	if err != nil {
 		log.Print(err)
-		return brokenPlugin{err}
+		return sdk.Broken(PluginName, ScriptVersion, err, handlerNames)
 	}
 	return p
-}
-
-// brokenPlugin answers status with the configuration error, and fails the
-// rest.
-type brokenPlugin struct{ err error }
-
-func (brokenPlugin) Name() string { return PluginName }
-
-// ScriptVersion: a broken configuration says why, not that the binary is to
-// be built again.
-func (brokenPlugin) ScriptVersion() int { return ScriptVersion }
-
-func (p brokenPlugin) Handlers() map[string]sdk.Handler {
-	hs := map[string]sdk.Handler{}
-	for _, name := range handlerNames {
-		hs[name] = func(context.Context, sdk.Host, []any) (any, error) { return nil, p.err }
-	}
-	hs["status"] = func(context.Context, sdk.Host, []any) (any, error) { return p.err.Error(), nil }
-	return hs
 }
 
 // baseKind is the kind of items without one: no actions.
