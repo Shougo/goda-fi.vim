@@ -836,6 +836,31 @@ function! s:run() abort
         \ ['a.txt', 'b.go', 'msg.log', 'sub/'])
   call goda_fi#ui#do_action('quit')
 
+  if !has('win32')
+    " Items that come later and are sorted before the first ones: the
+    " cursor stays on the first line while they come (not on the item it was
+    " put on, which goes down).
+    call s:start({'name': 'stream', 'sources': ['fileexternal'],
+          \ 'sourceParams': {'fileexternal': {'cmd':
+          \   ['sh', '-c', 'echo msg.log; sleep 1; echo a.txt; echo b.go']}},
+          \ 'sourceOptions': {'fileexternal': {'sorters': ['sorteralpha']}}})
+    call s:wait_lines('stream', ['msg.log'])
+    call s:check('stream first', s:wait_lines('stream', ['a.txt', 'b.go', 'msg.log']),
+          \ ['a.txt', 'b.go', 'msg.log'])
+    call s:check('stream cursor', line('.'), 1)
+    call goda_fi#ui#do_action('quit')
+    " Moved while they come: it stays on its item.
+    call s:start({'name': 'stream2', 'sources': ['fileexternal'],
+          \ 'sourceParams': {'fileexternal': {'cmd':
+          \   ['sh', '-c', 'echo msg.log; echo b.go; sleep 1; echo a.txt']}},
+          \ 'sourceOptions': {'fileexternal': {'sorters': ['sorteralpha']}}})
+    call s:wait_lines('stream2', ['b.go', 'msg.log'])
+    call cursor(2, 1)
+    call s:wait_lines('stream2', ['a.txt', 'b.go', 'msg.log'])
+    call s:check('stream moved', getline('.'), 'msg.log')
+    call goda_fi#ui#do_action('quit')
+  endif
+
   " Errors are told.
   call goda_fi#start({'name': 'bad', 'sources': ['nosuch']})
   call s:check('unknown source', s:shown('bad'), v:false)
