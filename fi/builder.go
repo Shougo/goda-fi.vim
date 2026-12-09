@@ -57,6 +57,9 @@ func New() *Builder {
 	// The chooser of chooseAction.
 	b.AddSource(actionSource{})
 	b.AddKind(actionKind{})
+	// The chooser of goda_fi#select() (vim.ui.select()).
+	b.AddSource(selectSource{})
+	b.AddKind(selectKind{})
 	return b
 }
 
@@ -65,7 +68,7 @@ func (b *Builder) fail(format string, args ...any) {
 }
 
 func add[T interface{ Name() string }](b *Builder, what string, m map[string]T, name string, v T) *Builder {
-	if _, dup := m[name]; dup && name != "base" && name != "action" {
+	if _, dup := m[name]; dup && name != "base" && name != "action" && name != "select" {
 		b.fail("%s %q added twice", what, name)
 	}
 	m[name] = v

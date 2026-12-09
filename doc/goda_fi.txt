@@ -218,6 +218,31 @@ goda_fi#get_current([{name}])
 	  return matchers
 	endfunction
 <
+                                                            *goda_fi#select()*
+goda_fi#select({items}, {opts}, {callback})
+	Shows {items} in the session "select", to choose one of them, as
+	|vim.ui.select()|: {callback}(item, index) is called once, with the
+	item chosen and its index (from 1), or with (v:null, 0) when the UI
+	went away without one (the action quit, or its window closed).
+	Another call while one waits gives that one (v:null, 0) first.
+	The items are those of the source "select" and the kind "select"
+	(defaultAction "choose"), which every configuration has.
+	{opts}:
+	  prompt	The prompt of the filter.
+	  format_item	A function of an item: its text. Without it, an
+			item is the string it is, or |string()| of it.
+	  options	Options of the session (|goda-fi-options|) over
+			those of goda_fi#select().
+>vim
+	call goda_fi#select(['vsplit', 'split'], {'prompt': 'Open: '},
+	      \ {item, index -> index ? execute(item) : 0})
+<
+	Neovim: vim.ui.select() with it (Lua, in your init.lua):
+>lua
+	vim.ui.select = require('goda_fi.select').ui_select
+<
+	Its {items} may be any Lua values: only their texts go to Vim.
+
                                                       *goda_fi#ui#do_action()*
 goda_fi#ui#do_action({action} [, {params} [, {name}]])
 	Runs the UI action {action} of the session of the current buffer
@@ -495,8 +520,8 @@ DIFFERENCES FROM DDU.VIM                                         *goda-fi-ddu*
   its parent, and the filters apply to its items.
 - The filer is a UI made of ff, with other defaults (|goda-fi-ui-filer|);
   sortCustom is not there.
-- The source and the kind "action" (chooseAction) are in every
-  configuration.
+- The source and the kind "action" (chooseAction), and "select"
+  (|goda_fi#select()|), are in every configuration.
 - Not yet: floating windows in Vim (the preview is a popup).
 
 vim:tw=78:ts=8:noet:ft=help:norl:

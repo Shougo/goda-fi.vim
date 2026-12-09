@@ -861,8 +861,74 @@ function! s:run() abort
     call goda_fi#ui#do_action('quit')
   endif
 
+  " goda_fi#select(): the callback gets the item chosen and its index.
+  let got = []
+  let Got = {item, index -> add(got, [item, index])}
+  call goda_fi#select(['apple', 'banana', 'cherry'], {'prompt': 'Fruit: '}, Got)
+  call s:check('select lines', s:wait_lines('select', ['apple', 'banana', 'cherry']),
+        \ ['apple', 'banana', 'cherry'])
+  call goda_fi#ui#do_action('cursorNext')
+  call goda_fi#ui#do_action('itemAction')
+  call s:wait('select chosen', {-> !empty(got)})
+  call s:check('select chosen', got, [['banana', 2]])
+  call s:check('select closed', s:shown('select'), v:false)
+  " Items of any type, with format_item: the item itself is given.
+  let got = []
+  call goda_fi#select([{'n': 1}, {'n': 2}], {'format_item': {v -> 'n' . v.n}}, Got)
+  call s:wait_lines('select', ['n1', 'n2'])
+  call goda_fi#ui#do_action('itemAction')
+  call s:wait('select format_item', {-> !empty(got)})
+  call s:check('select format_item', got, [[{'n': 1}, 1]])
+  " None chosen: the quit action, or the window closed.
+  let got = []
+  call goda_fi#select(['a', 'b'], {}, Got)
+  call s:wait_lines('select', ['a', 'b'])
+  call goda_fi#ui#do_action('quit')
+  call s:wait('select quit', {-> !empty(got)})
+  call s:check('select quit', got, [[v:null, 0]])
+  let got = []
+  call goda_fi#select(['a', 'b'], {}, Got)
+  call s:wait_lines('select', ['a', 'b'])
+  call s:wait('select shown', {-> bufnr('%') == s:buf('select')})
+  close
+  call s:wait('select close', {-> !empty(got)})
+  call s:check('select close', got, [[v:null, 0]])
+  " Another call while one waits: that one gets none, once.
+  let got = []
+  call goda_fi#select(['a', 'b'], {}, Got)
+  call s:wait_lines('select', ['a', 'b'])
+  let got2 = []
+  call goda_fi#select(['c', 'd'], {}, {item, index -> add(got2, [item, index])})
+  call s:wait_lines('select', ['c', 'd'])
+  call s:check('select again', got, [[v:null, 0]])
+  call goda_fi#ui#do_action('cursorNext')
+  call goda_fi#ui#do_action('itemAction')
+  call s:wait('select again chosen', {-> !empty(got2)})
+  call s:check('select again chosen', [got, got2], [[[v:null, 0]], [['d', 2]]])
+  " vim.ui.select() of Neovim: Lua values, nil when none is chosen.
+  if has('nvim')
+    lua vim.ui.select = require('goda_fi.select').ui_select
+    lua _G.goda_fi_select = {}
+    let Lua = {-> luaeval('_G.goda_fi_select')}
+    lua vim.ui.select({ { n = 1 }, { n = 2 } }, { prompt = 'N: ',
+          \ format_item = function(v) return 'item ' .. v.n end },
+          \ function(item, idx) table.insert(_G.goda_fi_select, { item.n, idx }) end)
+    call s:wait_lines('select', ['item 1', 'item 2'])
+    call goda_fi#ui#do_action('cursorNext')
+    call goda_fi#ui#do_action('itemAction')
+    call s:wait('ui.select', {-> !empty(Lua())})
+    call s:check('ui.select', Lua(), [[2, 2]])
+    lua _G.goda_fi_select = {}
+    lua vim.ui.select({ 'x' }, {}, function(item, idx)
+          \ table.insert(_G.goda_fi_select, { item == nil, idx == nil }) end)
+    call s:wait_lines('select', ['x'])
+    call goda_fi#ui#do_action('quit')
+    call s:wait('ui.select none', {-> !empty(Lua())})
+    call s:check('ui.select none', Lua(), [[v:true, v:true]])
+  endif
+
   " Errors are told.
-  call goda_fi#start({'name': 'bad', 'sources': ['nosuch']})
+  call s:check('start fails', goda_fi#start({'name': 'bad', 'sources': ['nosuch']}), v:false)
   call s:check('unknown source', s:shown('bad'), v:false)
 endfunction
 

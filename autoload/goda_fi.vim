@@ -35,6 +35,7 @@ call s:goda.register()
 
 " Start a session with these options (merged over the configuration); a
 " session of the same name is replaced, or resumed with {'resume': v:true}.
+" Returns v:false when it could not start (the error is shown).
 function! goda_fi#start(options = {}) abort
   try
     let context = {
@@ -45,9 +46,19 @@ function! goda_fi#start(options = {}) abort
           \ 'mode': mode(),
           \ }
     call goda#request('fi', 'start', a:options, context)
+    return v:true
   catch
     call goda_fi#util#print_error(v:exception)
+    return v:false
   endtry
+endfunction
+
+" Choose one of {items} in a session "select": {callback}(item, index), the
+" index from 1; (v:null, 0) when none was chosen. {opts}: prompt,
+" format_item (a function of an item: its text), options (of the session).
+" As vim.ui.select() (lua/goda_fi/select.lua).
+function! goda_fi#select(items, opts, callback) abort
+  call goda_fi#select#_start(a:items, a:opts, a:callback)
 endfunction
 
 " Filter the session with {'input': ...}, or gather again with
