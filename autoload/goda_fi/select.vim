@@ -60,12 +60,19 @@ function! s:chosen(id) abort
 endfunction
 
 " The window of the session went away: none was chosen, unless it shows
-" again (the UI opens it again).
-function! s:left() abort
-  if !empty(s:pending) && !has_key(s:pending, 'chosen')
+" again (the UI opens it again). Only for the call ID that waited when it
+" went away: the window of a call chosen goes away (the quit of s:chosen()),
+" and the next call may start before the timer, its window not shown yet.
+function! s:left(id) abort
+  if get(s:pending, 'id', 0) == a:id && !has_key(s:pending, 'chosen')
         \ && !goda_fi#ui#visible('select')
     call s:finish(v:null, 0)
   endif
+endfunction
+
+function! s:on_leave() abort
+  let id = get(s:pending, 'id', 0)
+  call timer_start(0, {-> s:left(id)})
 endfunction
 
 function! s:finish(item, index) abort
@@ -84,5 +91,5 @@ endfunction
 augroup goda_fi_select
   autocmd!
   autocmd BufWinLeave * if getbufvar(str2nr(expand('<abuf>')), 'goda_fi_name') ==# 'select'
-        \ | call timer_start(0, {-> s:left()}) | endif
+        \ | call s:on_leave() | endif
 augroup END

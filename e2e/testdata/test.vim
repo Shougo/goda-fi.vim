@@ -353,7 +353,9 @@ function! s:run() abort
   " The filer of a configuration of ddu-ui-filer: limitPath, the path
   " variables, updateOptions, checkItems, isGrouped, chooseAction,
   " inputAction, autoResize of a vertical split.
-  let fx = tempname()
+  " (s:p(): on MS-Windows, the filer gives the path with backslashes, where
+  " the tempname() of Neovim 0.13 has slashes.)
+  let fx = s:p(tempname())
   call mkdir(fx . '/a/b/c', 'p')
   call writefile(['x'], fx . '/a/b/c/x.txt')
   call writefile(['y'], fx . '/y.txt')
