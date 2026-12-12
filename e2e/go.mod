@@ -9,7 +9,7 @@ require (
 	github.com/Shougo/goda-fi.vim v0.4.1
 )
 
-require github.com/Shougo/goda.vim v0.17.0
+require github.com/Shougo/goda.vim v0.18.1
 
 // This goda-fi.vim.
 replace github.com/Shougo/goda-fi.vim => ../
