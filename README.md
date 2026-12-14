@@ -87,10 +87,11 @@ func main() {
 ```
 
 (A whole one: [the author's](https://github.com/Shougo/shougo-s-github/tree/master/vim/rc/goda-fi).)
-Build it once (and after every change of the configuration):
+The first `goda_fi#start()` builds it, and again after a change of the
+configuration. To build it by hand, once goda-fi is loaded:
 
 ```vim
-:call goda_fi#build()
+:call goda#rebuild('fi')
 ```
 
 Then, with mappings in the buffer of the UI as with ddu-ui-ff:
@@ -116,7 +117,9 @@ Everything else is in `:help goda_fi` ([doc/goda_fi.txt](doc/goda_fi.txt)).
 
 With [goda-pm.vim](https://github.com/Shougo/goda-pm.vim), the build uses
 the plugins installed (`g:goda#workspace` of goda.vim): after an update,
-build again, with no `go get -u`. To build after every update:
+it is built again, with no `go get -u`: by the installer of goda-pm-ext
+(0.2.1 or later) at once if the plugin is loaded, or when it starts next
+(its sources are newer). No `hook_post_update` is needed:
 
 ```toml
 [[plugins]]
@@ -126,13 +129,11 @@ repo = 'Shougo/goda.vim'
 repo = 'Shougo/goda-fi.vim'
 depends = 'goda.vim'
 lazy = true
-hook_post_update = 'call goda_fi#build()'
 
 [[plugins]]
 repo = 'Shougo/goda-fi-ui-ff.vim'
 depends = 'goda-fi.vim'
 lazy = true
-hook_post_update = 'call goda_fi#build()'
 ```
 
 ## Tests

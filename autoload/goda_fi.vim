@@ -19,13 +19,14 @@ let s:version = #{version: 3, module: 'github.com/Shougo/goda-fi.vim'}
 
 let s:goda = goda#configured#new('fi', s:version)
 
-" Build the user's configuration (a Go module in g:goda_fi#config_dir) with
-" goda#build(): with the plugins installed (g:goda#workspace). The running
-" binary is stopped, and the new one starts with the next request. When the
-" build fails, the previous binary keeps running.
+" Deprecated: goda#rebuild('fi') (goda.vim 0.19.0 or later) builds it.
 function! goda_fi#build() abort
-  call s:goda.build()
-  call s:goda.register()
+  if exists('*goda#rebuild')
+    call goda#rebuild('fi')
+  else
+    call s:goda.build()
+    call s:goda.register()
+  endif
 endfunction
 
 call s:goda.register()

@@ -84,14 +84,17 @@ the module of it:
 	go get github.com/Shougo/goda-fi-ext@latest
 	go mod tidy
 <
-Build it (again after every change of the configuration, and after
-updating goda-fi.vim with `go get -u`; with |g:goda#workspace|, which
-goda-pm.vim sets, the build uses the plugins installed, and no `go get -u` is
-needed):
+The first |goda_fi#start()| builds it, and again after a change of the
+configuration or of the plugins (with |g:goda#workspace|, which goda-pm.vim
+sets, the build uses the plugins installed, and no `go get -u` is needed).
+To build it by hand, once goda-fi is loaded (by a goda_fi#... function):
 >vim
-	:call goda_fi#build()
+	:call goda#rebuild('fi')
 <
-With goda-pm.vim, to build after every update of the plugins:
+With goda-pm.vim, its installer (goda-pm-ext 0.2.1 or later) builds it again
+after an update of the plugins, at once if goda-fi is loaded
+(|goda#rebuild()|); otherwise it is built when it starts next, its sources
+being newer (|goda#outdated()|).  No hook_post_update is needed:
 >toml
 	[[plugins]]
 	repo = 'Shougo/goda.vim'
@@ -100,13 +103,11 @@ With goda-pm.vim, to build after every update of the plugins:
 	repo = 'Shougo/goda-fi.vim'
 	depends = 'goda.vim'
 	lazy = true
-	hook_post_update = 'call goda_fi#build()'
 
 	[[plugins]]
 	repo = 'Shougo/goda-fi-ui-ff.vim'
 	depends = 'goda-fi.vim'
 	lazy = true
-	hook_post_update = 'call goda_fi#build()'
 <
 The binary goes to a cache directory (|g:goda_fi#binary|), and is started by
 the first |goda_fi#start()|.
@@ -162,6 +163,7 @@ FUNCTIONS                                                  *goda-fi-functions*
 
                                                              *goda_fi#build()*
 goda_fi#build()
+	Deprecated: |goda#rebuild()| ("fi"; goda.vim 0.19.0 or later).
 	Builds the configuration in |g:goda_fi#config_dir| (after
 	"go mod tidy") into |g:goda_fi#binary|. A running binary is stopped;
 	the new one starts with the next |goda_fi#start()|.
@@ -285,7 +287,7 @@ VARIABLES                                                  *goda-fi-variables*
 
                                                             *g:goda_fi#binary*
 g:goda_fi#binary
-	The binary built by |goda_fi#build()| and started.
+	The binary built by |goda#rebuild()| and started.
 	Default: "goda-fi" in the cache directory ($XDG_CACHE_HOME/vim,
 	~/.cache/vim, |stdpath()| "cache" in Neovim) under "goda-fi".
 
