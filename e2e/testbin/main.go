@@ -34,8 +34,8 @@ import (
 
 func main() {
 	b := fi.New()
-	b.AddUI(ff.New())
-	b.AddUI(filer.New())
+	b.AddUI(ff.New(ff.Params{}))
+	b.AddUI(filer.New(filer.Params{}))
 	b.AddColumn(filename.New(filename.DefaultParams()))
 	b.AddSource(file.New(file.Params{}))
 	b.AddSource(filerec.New(filerec.Params{}))
@@ -44,7 +44,7 @@ func main() {
 	b.AddSource(fileexternal.New(fileexternal.Params{}))
 	b.AddSource(fileold.New())
 	b.AddSource(line.New(line.Params{}))
-	b.AddSource(register.New())
+	b.AddSource(register.New(register.Params{}))
 	b.AddSource(pathhistory.New())
 	b.AddSource(rg.New(rg.Params{}))
 	// An alias with params of its own.
@@ -56,9 +56,9 @@ func main() {
 	b.AddFilter(sorteralpha.New())
 	b.AddFilter(sortermtime.New())
 	b.AddFilter(converterhldir.New(converterhldir.Params{}))
-	b.AddKind(kindfile.New())
+	b.AddKind(kindfile.New(kindfile.Params{}))
 	b.AddKind(word.New())
-	b.AddKind(url.New())
+	b.AddKind(url.New(url.Params{}))
 	b.AddActionAlias("tabopen", "open")
 	// Actions that call Vim functions (of testdata/test.vim): of a kind, a
 	// source and a UI.

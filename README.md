@@ -69,10 +69,10 @@ import (
 
 func main() {
 	b := fi.New()
-	b.AddUI(ff.New())
+	b.AddUI(ff.New(ff.Params{}))
 	b.AddSource(filerec.New(filerec.Params{}))
 	b.AddFilter(matchersubstring.New(matchersubstring.Params{}))
-	b.AddKind(kindfile.New())
+	b.AddKind(kindfile.New(kindfile.Params{}))
 	b.PatchGlobal(fi.Options{
 		UI: "ff",
 		SourceOptions: map[string]fi.SourceOptions{
