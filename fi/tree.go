@@ -157,7 +157,14 @@ func parentPath(path string) string {
 	return path[:i]
 }
 
+// isUnder: path is in the directory dir, or deeper, with any separators
+// at their ends ("a//" is not under "a"). Every path but "" and the roots
+// is under "", the parent of a name alone (parentPath("a/") is "").
 func isUnder(path, dir string) bool {
+	path = strings.TrimRight(path, `/\`)
+	if dir == "" {
+		return path != ""
+	}
 	dir = strings.TrimRight(dir, `/\`)
 	return len(path) > len(dir)+1 && strings.HasPrefix(path, dir) && strings.ContainsRune(`/\`, rune(path[len(dir)]))
 }

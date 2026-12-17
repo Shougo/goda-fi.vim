@@ -90,7 +90,8 @@ func TestPBTIsUnderSelf(t *testing.T) {
 	})
 }
 
-// A path under a directory starts with it.
+// A path under a directory starts with it, but for the separators at the
+// end of the directory: `\a` is under "/".
 func TestPBTIsUnderPrefix(t *testing.T) {
 	pbt.Check(t, func(t *pbt.T) {
 		d := treePath().Draw(t, "d")
@@ -103,7 +104,7 @@ func TestPBTIsUnderPrefix(t *testing.T) {
 		).Draw(t, "p")
 		under := isUnder(p, d)
 		t.Classify(under, "under")
-		if under && !strings.HasPrefix(p, d) {
+		if under && !strings.HasPrefix(p, strings.TrimRight(d, `/\`)) {
 			t.Fatalf("isUnder(%q, %q) is true, but the path does not start with it", p, d)
 		}
 	})
