@@ -80,6 +80,18 @@ func TestPBTParentPathEnds(t *testing.T) {
 	})
 }
 
+// A child of a directory has it as its parent, as parentOf finds it:
+// trimDir of the TreePath of the directory.
+func TestPBTParentPathOfChild(t *testing.T) {
+	pbt.Check(t, func(t *pbt.T) {
+		d := treePath().Draw(t, "d")
+		child := d + pathSep().Draw(t, "sep") + pathName().Draw(t, "name")
+		if got, want := parentPath(child), trimDir(d); got != want {
+			t.Fatalf("parentPath(%q) = %q, want trimDir(%q) = %q", child, got, d, want)
+		}
+	})
+}
+
 // No path is under itself.
 func TestPBTIsUnderSelf(t *testing.T) {
 	pbt.Check(t, func(t *pbt.T) {

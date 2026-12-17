@@ -815,6 +815,8 @@ var treeFiles = map[string][]string{
 	"/top/g":     {"h/"},
 	"/top/g/h":   {"i/"},
 	"/top/g/h/i": {"j", "k"},
+	// The root as an item.
+	"/up": {"/"},
 }
 
 func (treeSource) Name() string { return "tree" }
@@ -828,6 +830,9 @@ func (s treeSource) Gather(_ context.Context, _ sdk.Host, a GatherArgs, emit fun
 	for _, w := range treeFiles[dir] {
 		name := strings.TrimSuffix(w, "/")
 		path := strings.TrimSuffix(dir, "/") + "/" + name
+		if w == "/" {
+			path = "/"
+		}
 		it := Item{Word: w, TreePath: path, IsTree: strings.HasSuffix(w, "/")}
 		if s.open && path == "/a" {
 			it.IsExpanded = true
@@ -911,6 +916,23 @@ func TestTreeIsExpanded(t *testing.T) {
 	f := newFixture(t, treeSource{open: true})
 	f.call(t, "start", map[string]any{"name": "open", "sources": []any{"tree"}}, map[string]any{})
 	waitView(t, f.ui, treeIs("a/:0+ c/:1 d:1 b:0"))
+}
+
+// The root "/" as an item: collapsed from a child.
+func TestTreeRoot(t *testing.T) {
+	f := newFixture(t, treeSource{root: "/up"})
+	ui := func(action string, id uint64, params map[string]any) {
+		f.call(t, "uiAction", "root", action, params, map[string]any{"id": id})
+	}
+	f.call(t, "start", map[string]any{"name": "root", "sources": []any{"tree"}}, map[string]any{})
+	v := waitView(t, f.ui, treeIs("/:0"))
+	ui("expandItem", idOf(t, v, "/"), nil)
+	v = waitView(t, f.ui, treeIs("/:0+ a/:1 b:1"))
+	ui("collapseItem", idOf(t, v, "b"), nil)
+	v = waitView(t, f.ui, treeIs("/:0"))
+	if v.Cursor != idOf(t, v, "/") {
+		t.Errorf("collapse: cursor %d", v.Cursor)
+	}
 }
 
 // isGrouped: the trees that are the only item of their parent go in its

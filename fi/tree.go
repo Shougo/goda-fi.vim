@@ -136,7 +136,7 @@ func (st *state) parentOf(it Item) (Item, bool) {
 	dir := parentPath(it.TreePath)
 	for _, p := range st.items {
 		if p.sourceIndex == it.sourceIndex && p.IsTree && p.expanded &&
-			strings.TrimRight(p.TreePath, `/\`) == dir {
+			trimDir(p.TreePath) == dir {
 			return p, true
 		}
 	}
@@ -145,16 +145,23 @@ func (st *state) parentOf(it Item) (Item, bool) {
 
 // parentPath is the directory of path, with its separators ("/" or "\"),
 // as TreePath has them (filepath.Dir would make them those of the system).
+// It is as trimDir makes it: "a" for "a//b", "/" for "/a".
 func parentPath(path string) string {
 	path = strings.TrimRight(path, `/\`)
 	i := strings.LastIndexAny(path, `/\`)
-	switch {
-	case i < 0:
+	if i < 0 {
 		return ""
-	case i == 0:
-		return path[:1]
 	}
-	return path[:i]
+	return trimDir(path[:i+1])
+}
+
+// trimDir is the directory path without the separators at its end, but
+// for a root: "/" for "/" and "//", "C:" for "C:\".
+func trimDir(path string) string {
+	if t := strings.TrimRight(path, `/\`); t != "" || path == "" {
+		return t
+	}
+	return path[:1]
 }
 
 // isUnder: path is in the directory dir, or deeper, with any separators
