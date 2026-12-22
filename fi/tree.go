@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/Shougo/goda.vim/sdk"
 )
 
 // treeKey is a tree item: its source and its TreePath.
@@ -207,97 +209,120 @@ func (st *state) gatherChildren(parent Item, depth int, inTree bool) {
 	a.SourceOptions.Path = parent.TreePath
 	p := parent
 	a.Parent = &p
-	gen := n.gen
-	level := parent.level + 1
-	spec := st.opts.Sources[i]
-	src := st.e.b.sources[spec.Name]
-	key := a.SourceOptions.MatcherKey
+	name := st.opts.Sources[i].Name
+	src := st.e.b.sources[name]
+	raw := st.raw
+	// Of this gathering: not once another took its place.
 	current := func(st *state) *treeNode {
-		if n := st.nodes[k]; n != nil && n.gen == gen {
-			return n
+		if now := st.nodes[k]; now != nil && now.gen == n.gen {
+			return now
 		}
 		return nil
 	}
+	children := st.childItems(parent, src, a.SourceOptions.MatcherKey)
 	go func() {
-		err := func() (err error) {
-			defer func() {
-				if p := recover(); p != nil {
-					err = fmt.Errorf("panic: %v", p)
-				}
-			}()
-			return src.Gather(ctx, st.raw, a, func(items []Item) error {
-				if err := ctx.Err(); err != nil {
-					return err
-				}
-				if len(items) == 0 {
-					return nil
-				}
-				out := make([]Item, len(items))
-				first := st.e.newIDs(len(items))
-				for j, it := range items {
-					it.id = first + uint64(j)
-					it.sourceIndex = i
-					it.sourceName = spec.Name
-					it.level = level
-					if it.Kind == "" {
-						it.Kind = src.Kind()
-					}
-					it.matcherKey = it.Word
-					if key == "display" && it.Display != "" {
-						it.matcherKey = it.Display
-					}
-					out[j] = it
-				}
-				st.s.do(func(st *state) {
-					if n := current(st); n != nil {
-						if n.stale {
-							n.items, n.stale = nil, false
-						}
-						n.items = append(n.items, out...)
-						st.dirty = true
-						st.scheduleRedraw()
-					}
-				})
+		err := gatherGuarded(ctx, src, raw, a, func(items []Item) error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if len(items) == 0 {
 				return nil
+			}
+			out := children(items)
+			st.s.do(func(st *state) {
+				if n := current(st); n != nil {
+					n.add(out)
+					st.dirty = true
+					st.scheduleRedraw()
+				}
 			})
-		}()
+			return nil
+		})
 		st.s.do(func(st *state) {
-			n := current(st)
-			if n == nil {
-				return
+			if n := current(st); n != nil {
+				st.childrenGathered(n, name, err)
 			}
-			n.done = true
-			if n.stale {
-				n.items, n.stale = nil, false
-			}
-			if err != nil && !errors.Is(err, context.Canceled) {
-				st.report(fmt.Errorf("source %s: %w", spec.Name, err))
-			}
-			st.autoExpand(n.items, n.depth)
-			if st.grouped[k] && len(n.items) == 1 && n.items[0].IsTree && n.items[0].TreePath != "" {
-				// Its only item: shown in its line, expanded too.
-				ck := keyOf(n.items[0])
-				if e, asked := st.expanded[ck]; !asked || e {
-					st.expanded[ck] = true
-					st.grouped[ck] = true
-					if st.nodes[ck] == nil {
-						st.gatherChildren(n.items[0], deeper(n.depth), false)
-					}
-				}
-			}
-			if n.inTree && len(n.items) > 0 {
-				// The first child shown (sorted, filtered).
-				st.filter(st.s.base)
-				for j, it := range st.items {
-					if it.id == parent.id && j+1 < len(st.items) && st.items[j+1].level > it.level {
-						st.cursor = st.items[j+1].id
-					}
-				}
-			}
-			st.dirty = true
-			st.redrawNow()
 		})
 	}()
+}
+
+// gatherGuarded is src.Gather, a panic of it being an error.
+func gatherGuarded(ctx context.Context, src Source, h sdk.Host, a GatherArgs, emit func([]Item) error) (err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("panic: %v", p)
+		}
+	}()
+	return src.Gather(ctx, h, a, emit)
+}
+
+// add adds items to those of n, or in the place of the stale ones.
+func (n *treeNode) add(items []Item) {
+	if n.stale {
+		n.items, n.stale = nil, false
+	}
+	n.items = append(n.items, items...)
+}
+
+// childItems returns the function that makes the children of parent of
+// what src gave (in the goroutine of the gathering: it does not use st).
+func (st *state) childItems(parent Item, src Source, matcherKey string) func([]Item) []Item {
+	e, i, level := st.e, parent.sourceIndex, parent.level+1
+	name := st.opts.Sources[i].Name
+	return func(items []Item) []Item {
+		out := make([]Item, len(items))
+		first := e.newIDs(len(items))
+		for j, it := range items {
+			it.id = first + uint64(j)
+			it.sourceIndex = i
+			it.sourceName = name
+			it.level = level
+			if it.Kind == "" {
+				it.Kind = src.Kind()
+			}
+			it.matcherKey = it.Word
+			if matcherKey == "display" && it.Display != "" {
+				it.matcherKey = it.Display
+			}
+			out[j] = it
+		}
+		return out
+	}
+}
+
+// childrenGathered: the gathering of the children of n from the source name
+// ended, with err.
+func (st *state) childrenGathered(n *treeNode, name string, err error) {
+	n.done = true
+	if n.stale {
+		n.items, n.stale = nil, false
+	}
+	if err != nil && !errors.Is(err, context.Canceled) {
+		st.report(fmt.Errorf("source %s: %w", name, err))
+	}
+	st.autoExpand(n.items, n.depth)
+	if st.grouped[keyOf(n.parent)] && len(n.items) == 1 && n.items[0].IsTree && n.items[0].TreePath != "" {
+		// Its only item: shown in its line, expanded too.
+		ck := keyOf(n.items[0])
+		if e, asked := st.expanded[ck]; !asked || e {
+			st.expanded[ck] = true
+			st.grouped[ck] = true
+			if st.nodes[ck] == nil {
+				st.gatherChildren(n.items[0], deeper(n.depth), false)
+			}
+		}
+	}
+	if n.inTree && len(n.items) > 0 {
+		// The first child shown (sorted, filtered).
+		st.filter(st.s.base)
+		for j, it := range st.items {
+			if it.id == n.parent.id && j+1 < len(st.items) && st.items[j+1].level > it.level {
+				st.cursor = st.items[j+1].id
+			}
+		}
+	}
+	st.dirty = true
+	st.redrawNow()
 }
 
 // regatherNode gathers the items of a tree again, those it has shown until
