@@ -20,6 +20,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"reflect"
 )
 
 // PluginName is the name the Vim side addresses: goda#request('fi', ...).
@@ -245,7 +246,9 @@ type Params map[string]any
 
 // Decode decodes v (Params, or any value of generic JSON shape) into dst, a
 // pointer to a struct holding the defaults: the keys of v replace the fields
-// of the same JSON name. Unknown keys are an error.
+// of the same JSON name. Unknown keys are an error. What the fields of dst
+// point to (the slices, say) may be shared with other params: it is copied,
+// not changed.
 func Decode(v any, dst any) error {
 	if v == nil {
 		return nil
@@ -256,6 +259,9 @@ func Decode(v any, dst any) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
+	}
+	if d := reflect.ValueOf(dst); d.Kind() == reflect.Pointer && !d.IsNil() {
+		unshare(d.Elem())
 	}
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()
